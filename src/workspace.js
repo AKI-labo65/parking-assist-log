@@ -53,12 +53,16 @@ export function saveNavigationSide(side) {
   }
 }
 
-export function loadPaneCount() {
+export function loadPaneCount(allowSingle = false) {
   try {
-    return localStorage.getItem(STORAGE_KEYS.paneCount) === '3' ? 3 : 2
+    const saved = localStorage.getItem(STORAGE_KEYS.paneCount)
+    if (saved === '3') return 3
+    if (saved === '2') return 2
+    if (allowSingle && saved === '1') return 1
   } catch {
-    return 2
+    // Use the default layout if browser storage is unavailable.
   }
+  return allowSingle ? null : 2
 }
 
 export function savePaneCount(count) {

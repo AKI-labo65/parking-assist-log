@@ -5,6 +5,7 @@ import { Capacitor } from '@capacitor/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App, createDefaultWorkReport, getDateKey } from './main.jsx'
 import { STORAGE_KEYS } from './environment.js'
+import { loadPaneCount, savePaneCount } from './workspace.js'
 
 afterEach(() => {
   cleanup()
@@ -35,6 +36,16 @@ function prepareApp({ platform = 'android', wide = true } = {}) {
 }
 
 describe('Fold workspace', () => {
+  it('keeps automatic layout until a demo pane count is chosen', () => {
+    expect(loadPaneCount(true)).toBeNull()
+    savePaneCount(1)
+    expect(loadPaneCount(true)).toBe(1)
+    expect(loadPaneCount()).toBe(2)
+    savePaneCount(3)
+    expect(loadPaneCount(true)).toBe(3)
+    expect(loadPaneCount()).toBe(3)
+  })
+
   it('shares a single record through entry, issuance and settlement across both panes', () => {
     prepareApp()
     render(<App />)

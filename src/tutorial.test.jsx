@@ -12,14 +12,16 @@ afterEach(() => {
 })
 
 describe('tutorial', () => {
-  it('uses disjoint preview keys while preserving existing production keys', () => {
+  it('uses disjoint preview and demo keys while preserving existing production keys', () => {
     const production = storageKeys(false)
     const preview = storageKeys(true)
+    const demo = storageKeys(true, true)
     expect(production.records).toBe('parking-assist-records:')
     expect(production.work).toBe('parking-assist-work:')
     expect(production.settings).toBe('parking-assist-settings')
     expect(production.theme).toBe('parking-assist-theme')
-    expect(Object.values(preview).every((key) => !Object.values(production).includes(key))).toBe(true)
+    const allKeys = [production, preview, demo].flatMap(Object.values)
+    expect(new Set(allKeys).size).toBe(allKeys.length)
   })
 
   it('offers once after store selection, remembers skipping, and can be reopened', async () => {

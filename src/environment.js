@@ -1,7 +1,8 @@
-export const IS_PREVIEW = import.meta.env.VITE_APP_ENV === 'preview'
+export const IS_LIQUID_GLASS_DEMO = import.meta.env.MODE === 'liquid-glass'
+export const IS_PREVIEW = IS_LIQUID_GLASS_DEMO || import.meta.env.VITE_APP_ENV === 'preview'
 
-export function storageKeys(preview = IS_PREVIEW) {
-  const prefix = preview ? 'parking-assist-preview' : 'parking-assist'
+export function storageKeys(preview = IS_PREVIEW, glassDemo = IS_LIQUID_GLASS_DEMO) {
+  const prefix = glassDemo ? 'parking-assist-glass-demo' : preview ? 'parking-assist-preview' : 'parking-assist'
   return {
     records: `${prefix}-records:`,
     work: `${prefix}-work:`,

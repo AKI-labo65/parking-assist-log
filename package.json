@@ -6,8 +6,10 @@
   "scripts": {
     "dev": "vite",
     "dev:preview": "vite --mode preview --host 0.0.0.0",
+    "dev:glass-demo": "vite --mode liquid-glass",
     "build": "vite build",
     "build:preview": "vite build --mode preview",
+    "build:glass-demo": "vite build --mode liquid-glass",
     "deploy:preview": "node scripts/deploy-preview.mjs",
     "preview": "vite preview",
     "test": "vitest run",
@@ -22,6 +24,8 @@
     "@capacitor/android": "latest",
     "@capacitor/core": "latest",
     "@capacitor/ios": "^8.5.2",
+    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/react": "0.1.0-beta.13",
     "react": "latest",
     "react-dom": "latest",
     "vite": "latest"

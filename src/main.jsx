@@ -2,12 +2,18 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import './styles.css'
-import { IS_PREVIEW, STORAGE_KEYS, hasSeenTutorial, rememberTutorial } from './environment.js'
+import { IS_LIQUID_GLASS_DEMO, IS_PREVIEW, STORAGE_KEYS, hasSeenTutorial, rememberTutorial } from './environment.js'
 import { Tutorial, TutorialWelcome } from './Tutorial.jsx'
 import { PANE_LABELS, WORKSPACE_OPTIONS, THREE_PANE_VIEWS, loadNavigationSide, loadPaneCount, loadWorkspaceViews, paneSides, saveNavigationSide, savePaneCount, saveWorkspaceViews } from './workspace.js'
 
 const ParkingLiveActivity = registerPlugin('ParkingLiveActivity')
 const ParkingNotification = registerPlugin('ParkingNotification')
+
+// Vite removes this import from builds that do not use the demo mode.
+const glassControls = import.meta.env.MODE === 'liquid-glass' ? await import('./demo/GlassControls.jsx') : null
+const ParkingAction = glassControls?.GlassAction ?? 'button'
+const GlassNavigation = glassControls?.GlassNavigation
+const GlassTabStrip = glassControls?.GlassTabStrip
 
 function isNativeIOS() {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios'
@@ -420,6 +426,7 @@ function createDefaultWorkReport() {
 
 function loadWorkReport(dateKey) {
   const defaults = createDefaultWorkReport()
+  if (IS_LIQUID_GLASS_DEMO) defaults.activeStoreId = 'storeB'
   try {
     const value = localStorage.getItem(`${WORK_STORAGE_PREFIX}${dateKey}`)
     const parsed = value ? JSON.parse(value) : {}
@@ -439,7 +446,7 @@ function loadWorkReport(dateKey) {
       // 店舗名の移行と同時に、稼働中店舗も入れ替えて表示とマップを一致させる。
       activeStoreId: OPERATION_STORES.some(({ id }) => id === parsed.activeStoreId)
         ? (legacyStoreOrder ? swapStoreId(parsed.activeStoreId) : parsed.activeStoreId)
-        : null,
+        : defaults.activeStoreId,
       stores: Object.fromEntries(WORK_STORES.map(({ id }, index) => {
         const store = migratedStores[id] || (!hasNamedStores && parsedStores[index]) || {}
         // 旧版の勤務時間・券数は当時のstoreB宛て。古い店舗の
@@ -662,6 +669,7 @@ function Icon({ name, size = 20 }) {
     close: <><path d="m6 6 12 12M18 6 6 18" /></>,
     refresh: <><path d="M20 11a8 8 0 0 0-14.8-4L3 10" /><path d="M3 5v5h5M4 13a8 8 0 0 0 14.8 4L21 14" /><path d="M21 19v-5h-5" /></>,
     arrow: <path d="m9 18 6-6-6-6" />,
+    settings: <><circle cx="12" cy="12" r="3" /><path d="M10 3h4l.6 2.2 1.5.9 2.2-.6 2 3.5-1.6 1.6v1.8l1.6 1.6-2 3.5-2.2-.6-1.5.9-.6 2.2h-4l-.6-2.2-1.5-.9-2.2.6-2-3.5 1.6-1.6v-1.8L3.7 9l2-3.5 2.2.6 1.5-.9z" /></>,
     sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" /></>,
     moon: <path d="M20.5 15.3A8.5 8.5 0 0 1 8.7 3.5 8.5 8.5 0 1 0 20.5 15.3Z" />,
   }
@@ -685,10 +693,10 @@ function HandedNavigation({ side, targetSide, targetText, tabs, activeView, onSe
     <div className="handed-dock-surface">
       <span className="handed-dock-target" id="handed-navigation-target" aria-live="polite" aria-atomic="true">{targetLabel}</span>
       <div className="handed-dock-controls">
-        <div className="handed-dock-tabs" style={{ '--selected-index': Math.max(0, selectedIndex) }}>
+        {GlassTabStrip ? <GlassTabStrip mobile tabs={tabs} value={activeView} onSelect={onSelect} /> : <div className="handed-dock-tabs" style={{ '--selected-index': Math.max(0, selectedIndex) }}>
           <span className={`handed-tab-indicator${selectedIndex < 0 ? ' is-hidden' : ''}`} aria-hidden="true"><span /></span>
           {tabs.map((tab) => <NavigationTab key={tab.id} tab={tab} activeView={activeView} onSelect={onSelect} mobile />)}
-        </div>
+        </div>}
         <button type="button" className="handed-dock-move" onClick={onMove} aria-label={`タブを${moveLeft ? '左' : '右'}に寄せる`} title={`${moveLeft ? '左手' : '右手'}用に移動`}>
           <span className="handed-dock-arrow"><Icon name="arrow" size={21} /></span><span>{moveLeft ? '左へ' : '右へ'}</span>
         </button>
@@ -919,7 +927,7 @@ function RecordRow({ record, now, action, actionLabel, actionTone = 'primary', o
         <div className="metric-line"><span><button type="button" className="entry-time-link" disabled={!onEdit} aria-label={`${getRecordSpotLabel(record)}の入庫時間を修正`} onClick={() => onEdit(record, 'startedAt')}><small>入庫時間</small><time dateTime={record.startedAt}>{formatTime(record.startedAt)}</time>{onEdit && <Icon name="edit" size={13} />}</button></span><span><small>経過</small><strong>{elapsed}秒</strong></span><span><small>証明書発行</small><strong>{formatTime(record.issuedAt)}</strong></span>{record.status !== 'parking' && <span><small>精算</small><strong>{formatTime(record.settledAt)}</strong></span>}</div>
         {notes && <div className="row-note"><Icon name="note" size={15} />{notes}</div>}
       </div>
-      {action && <button type="button" className={`action-button ${actionTone}`} onClick={() => action(record)}>{actionLabel}</button>}
+      {action && <ParkingAction type="button" className={`action-button ${actionTone}`} onClick={() => action(record)}>{actionLabel}</ParkingAction>}
     </div>
     {(onNote || onReport || onEdit || onDelete) && <div className="row-actions">
       {onNote && <button type="button" className="subtle-button" onClick={() => onNote(record)}><Icon name="note" size={16} />メモ</button>}
@@ -933,8 +941,9 @@ function RecordRow({ record, now, action, actionLabel, actionTone = 'primary', o
 function ParkingSpotButton({ spot, record, onStart, onOpenRecord, className = '', style }) {
   const statusLabel = record ? (record.status === 'parking' ? '対応中' : '待ち') : null
   return <button type="button" style={style} className={`spot-button ${className} ${record?.status === 'parking' ? 'active' : ''} ${record?.status === 'issued' ? 'waiting' : ''}`} onClick={() => record ? onOpenRecord(record) : onStart(spot)} aria-label={`${spot}番${record ? `・${statusLabel}・詳細を開く` : '・新しく記録開始'}`}>
-    <strong>{spot}</strong>
+    <strong>{IS_LIQUID_GLASS_DEMO ? String(spot).padStart(2, '0') : spot}</strong>
     {record && <small>{statusLabel}</small>}
+    {IS_LIQUID_GLASS_DEMO && <Icon name="arrow" size={18} />}
   </button>
 }
 
@@ -1069,27 +1078,35 @@ function DeleteAllDialog({ count, onConfirm, onClose }) {
   </div>
 }
 
-function useWideAndroidLayout() {
-  const nativeAndroid = isNativeAndroid()
-  const [wide, setWide] = useState(() => nativeAndroid && Boolean(window.matchMedia?.('(min-width: 680px)').matches) && Math.min(window.screen.width, window.screen.height) >= 680)
+function useWideWorkspace(nativeAndroid) {
+  const enabled = nativeAndroid || IS_LIQUID_GLASS_DEMO
+  const widthQuery = '(min-width: 680px)'
+  const touchQuery = '(pointer: coarse)'
+  const [wide, setWide] = useState(false)
   useEffect(() => {
-    if (!nativeAndroid || !window.matchMedia) return undefined
-    const media = window.matchMedia('(min-width: 680px)')
-    const update = () => setWide(media.matches && Math.min(window.screen.width, window.screen.height) >= 680)
+    if (!enabled || !window.matchMedia) return undefined
+    const width = window.matchMedia(widthQuery)
+    const touch = window.matchMedia(touchQuery)
+    const update = () => {
+      // 横向きのカバー画面では短辺が足りないので1画面にする。
+      const hasWideDisplay = Math.min(window.screen.width, window.screen.height) >= 680
+      setWide(width.matches && (!(nativeAndroid || touch.matches) || hasWideDisplay))
+    }
     update()
-    media.addEventListener('change', update)
+    width.addEventListener('change', update)
+    touch.addEventListener('change', update)
     window.addEventListener('resize', update)
     return () => {
-      media.removeEventListener('change', update)
+      width.removeEventListener('change', update)
+      touch.removeEventListener('change', update)
       window.removeEventListener('resize', update)
     }
-  }, [nativeAndroid])
-  return nativeAndroid && wide
+  }, [enabled, nativeAndroid])
+  return enabled && wide
 }
 
 // 3画面は横向きなど幅に余裕がある時だけ使う
-function useThreePaneCapable(enabled) {
-  const query = '(min-width: 900px)'
+function useViewportMatch(query, enabled) {
   const [capable, setCapable] = useState(() => Boolean(window.matchMedia?.(query).matches))
   useEffect(() => {
     if (!enabled || !window.matchMedia) return undefined
@@ -1098,12 +1115,16 @@ function useThreePaneCapable(enabled) {
     update()
     media.addEventListener('change', update)
     return () => media.removeEventListener('change', update)
-  }, [enabled])
+  }, [enabled, query])
   return enabled && capable
 }
 
-function PaneCountToggle({ count, onChange }) {
-  return <span className="pane-count-toggle" role="group" aria-label="画面の数">{[2, 3].map((value) => <button key={value} type="button" aria-pressed={count === value} className={count === value ? 'active' : ''} onClick={() => onChange(value)}>{value}画面</button>)}</span>
+function PaneCountToggle({ count, onChange, min = 2, max = 3 }) {
+  return <span className="pane-count-toggle" role="group" aria-label="画面の数">
+    {[1, 2, 3].filter((value) => value >= min && value <= max).map((value) => (
+      <button key={value} type="button" aria-pressed={count === value} className={count === value ? 'active' : ''} onClick={() => onChange(value)}>{value}画面</button>
+    ))}
+  </span>
 }
 
 function WorkspacePane({ side, view, active, locked = false, onSelect, onActivate, children }) {
@@ -1121,8 +1142,8 @@ function WorkspacePane({ side, view, active, locked = false, onSelect, onActivat
 function ParkingRecordView({ parkingRecords, now, openRecordEditor, issueCertificate, setNoteRecord, deleteRecord, activeStoreConfig, startUnknownRecord, records, startRecord, headingId = 'record-heading' }) {
   return <section className="view-section record-view" aria-labelledby={headingId}>
         <div className="section-heading"><div><h1 id={headingId}>駐車番号を選択</h1><p>番号が分かるときはタップ。分からないときは発行時に入力できます。</p></div><span className="section-count">対応中 {parkingRecords.length}件</span></div>
-        {parkingRecords.length > 0 && <div className="active-panel"><div className="active-panel-heading"><span className="live-dot" />タイマー動作中（発行時に番号入力）</div>{parkingRecords.map((record) => { const elapsed = getElapsedSeconds(record, now); const overLimit = elapsed > 90; return <div className={`active-record${overLimit ? ' is-over-limit' : ''}`} key={record.id}><div className="active-summary"><strong className={!getRecordSpot(record) ? 'unknown' : ''}>{getRecordSpotLabel(record)}</strong><div><StatusBadge status="parking" /><div className="active-time">{elapsed}<small>秒</small><span>{formatDuration(elapsed)}</span></div><div className={`active-limit${overLimit ? ' over' : ''}`}>{overLimit ? `90秒を${elapsed - 90}秒超過` : `90秒まであと${90 - elapsed}秒`}</div><button type="button" className="entry-time-link active-entry-time" aria-label={`${getRecordSpotLabel(record)}の入庫時間を修正`} onClick={() => openRecordEditor(record, 'startedAt')}><span>入庫時間</span><time dateTime={record.startedAt}>{formatTime(record.startedAt)}</time><Icon name="edit" size={13} /></button></div></div><div className="active-actions"><button type="button" className="primary-button issue-button" onClick={() => issueCertificate(record)}><Icon name="check" size={20} /><span>証明書発行＋番号入力</span></button><div className="active-more-actions"><button type="button" className="secondary-button note-button" onClick={() => setNoteRecord(record)}><Icon name="note" size={16} />メモ</button><button type="button" className="secondary-button note-button" onClick={() => openRecordEditor(record)}><Icon name="edit" size={16} />編集</button><button type="button" className="secondary-button note-button danger" onClick={() => deleteRecord(record)}><Icon name="trash" size={16} />削除</button></div></div></div> })}</div>}
-        <div className="parking-area"><div className="area-heading"><h2>駐車位置番号</h2><span>{PARKING_LAYOUTS[activeStoreConfig.parkingLayout]?.label}</span></div><button type="button" className="unknown-start-button" onClick={startUnknownRecord}><Icon name="plus" size={20} /><span><strong>番号未入力でタイマー開始</strong><small>駐車証明発行時に番号を入力</small></span></button><ParkingGrid records={records} layoutId={activeStoreConfig.parkingLayout} onStart={startRecord} onOpenRecord={openRecordEditor} /></div>
+        {parkingRecords.length > 0 && <div className="active-panel"><div className="active-panel-heading"><span className="live-dot" />タイマー動作中（発行時に番号入力）</div>{parkingRecords.map((record) => { const elapsed = getElapsedSeconds(record, now); const overLimit = elapsed > 90; return <div className={`active-record${overLimit ? ' is-over-limit' : ''}`} key={record.id}><div className="active-summary"><strong className={!getRecordSpot(record) ? 'unknown' : ''}>{getRecordSpotLabel(record)}</strong><div><StatusBadge status="parking" /><div className="active-time">{elapsed}<small>秒</small><span>{formatDuration(elapsed)}</span></div><div className={`active-limit${overLimit ? ' over' : ''}`}>{overLimit ? `90秒を${elapsed - 90}秒超過` : `90秒まであと${90 - elapsed}秒`}</div><button type="button" className="entry-time-link active-entry-time" aria-label={`${getRecordSpotLabel(record)}の入庫時間を修正`} onClick={() => openRecordEditor(record, 'startedAt')}><span>入庫時間</span><time dateTime={record.startedAt}>{formatTime(record.startedAt)}</time><Icon name="edit" size={13} /></button></div></div><div className="active-actions"><ParkingAction type="button" className="primary-button issue-button" onClick={() => issueCertificate(record)}><Icon name="check" size={20} /><span>証明書発行＋番号入力</span></ParkingAction><div className="active-more-actions"><button type="button" className="secondary-button note-button" onClick={() => setNoteRecord(record)}><Icon name="note" size={16} />メモ</button><button type="button" className="secondary-button note-button" onClick={() => openRecordEditor(record)}><Icon name="edit" size={16} />編集</button><button type="button" className="secondary-button note-button danger" onClick={() => deleteRecord(record)}><Icon name="trash" size={16} />削除</button></div></div></div> })}</div>}
+        <div className="parking-area"><div className="area-heading"><h2>駐車位置番号</h2><span>{PARKING_LAYOUTS[activeStoreConfig.parkingLayout]?.label}</span></div><ParkingAction type="button" className="unknown-start-button" onClick={startUnknownRecord}><Icon name="plus" size={20} /><span><strong>番号未入力でタイマー開始</strong><small>駐車証明発行時に番号を入力</small></span></ParkingAction><ParkingGrid records={records} layoutId={activeStoreConfig.parkingLayout} onStart={startRecord} onOpenRecord={openRecordEditor} /></div>
         {parkingRecords.length === 0 && <EmptyState title="タイマー動作中の車両はありません" detail="車が駐車したら、番号ボタンまたは番号未入力で開始を押してください。" />}
       </section>
 }
@@ -1136,11 +1157,14 @@ function HistoryView({ settledRecords, now, setDeleteAllOpen, generateLineText, 
 }
 
 function App() {
-  const wideAndroid = useWideAndroidLayout()
-  const threePaneCapable = useThreePaneCapable(wideAndroid)
+  const nativeAndroid = isNativeAndroid()
+  const wideWorkspace = useWideWorkspace(nativeAndroid)
+  const threePaneCapable = useViewportMatch('(min-width: 900px)', wideWorkspace)
+  const wideDesktop = useViewportMatch('(min-width: 1100px) and (pointer: fine)', IS_LIQUID_GLASS_DEMO)
+  const saveLayout = nativeAndroid || IS_LIQUID_GLASS_DEMO
   const [workspaceViews, setWorkspaceViews] = useState(loadWorkspaceViews)
   const [activePane, setActivePane] = useState('left')
-  const [paneCountSetting, setPaneCountSetting] = useState(loadPaneCount)
+  const [paneCountSetting, setPaneCountSetting] = useState(() => loadPaneCount(IS_LIQUID_GLASS_DEMO))
   const [navigationSide, setNavigationSide] = useState(loadNavigationSide)
   const [todayKey, setTodayKey] = useState(() => getDateKey())
   const todayKeyRef = useRef(todayKey)
@@ -1168,25 +1192,26 @@ function App() {
   const [deleteAllOpen, setDeleteAllOpen] = useState(false)
   const [toast, setToast] = useState('')
   const [isScrolling, setIsScrolling] = useState(false)
-  const [tutorialState, setTutorialState] = useState(() => hasSeenTutorial() ? 'closed' : 'welcome')
+  const [tutorialState, setTutorialState] = useState(() => IS_LIQUID_GLASS_DEMO || hasSeenTutorial() ? 'closed' : 'welcome')
   const reportInputSignatureRef = useRef(null)
   const notificationPermissionRequestedRef = useRef(false)
 
   useEffect(() => {
-    if (IS_PREVIEW) document.title = '精算機補助｜テスト版'
+    if (IS_LIQUID_GLASS_DEMO) document.title = '精算機補助｜Liquid Glass デモ'
+    else if (IS_PREVIEW) document.title = '精算機補助｜テスト版'
   }, [])
 
   useEffect(() => {
-    if (isNativeAndroid()) saveWorkspaceViews(workspaceViews)
-  }, [workspaceViews])
+    if (saveLayout) saveWorkspaceViews(workspaceViews)
+  }, [saveLayout, workspaceViews])
 
   useEffect(() => {
-    if (isNativeAndroid()) savePaneCount(paneCountSetting)
-  }, [paneCountSetting])
+    if (saveLayout && paneCountSetting !== null) savePaneCount(paneCountSetting)
+  }, [saveLayout, paneCountSetting])
 
   useEffect(() => {
-    if (isNativeAndroid()) saveNavigationSide(navigationSide)
-  }, [navigationSide])
+    if (saveLayout) saveNavigationSide(navigationSide)
+  }, [saveLayout, navigationSide])
 
   const storeConfigs = useMemo(() => WORK_STORES.map((config) => {
     const label = settings.storeLabels[config.id] || config.defaultLabel
@@ -1313,8 +1338,8 @@ function App() {
   const toggleTheme = () => setTheme((current) => current === 'dark' ? 'light' : 'dark')
   const selectView = (view) => {
     // 3画面は表示が固定なので、押したタブの画面を操作中にする
-    if (splitWorkspace && paneCount === 3 && view !== 'work') setActivePane(Object.keys(THREE_PANE_VIEWS).find((side) => THREE_PANE_VIEWS[side] === view) || activePane)
-    else if (wideAndroid && view !== 'work') setWorkspaceViews((current) => ({ ...current, [activePane]: view }))
+    if (paneCount === 3 && view !== 'work') setActivePane(Object.keys(THREE_PANE_VIEWS).find((side) => THREE_PANE_VIEWS[side] === view) || activePane)
+    else if (paneCount === 2 && view !== 'work') setWorkspaceViews((current) => ({ ...current, [layoutActivePane]: view }))
     setActiveView(view)
     setIsScrolling(false)
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
@@ -1516,27 +1541,31 @@ function App() {
   const primaryTabItems = tabItems.filter((tab) => tab.id !== 'work')
   const tutorialVisible = tutorialState === 'tour' || (tutorialState === 'welcome' && activeStoreConfig && records.length === 0 && !settingsOpen && !storeSelectorOpen)
 
-  const splitWorkspace = wideAndroid && Boolean(activeStoreConfig) && activeView !== 'work'
-  const handedNavigation = wideAndroid && Boolean(activeStoreConfig)
-  const paneCount = threePaneCapable && paneCountSetting === 3 ? 3 : 2
+  const maxPaneCount = threePaneCapable ? 3 : wideWorkspace ? 2 : 1
+  const requestedPanes = paneCountSetting ?? (wideDesktop ? 1 : 2)
+  const paneCount = Math.min(requestedPanes, maxPaneCount)
+  const handedNavigation = paneCount > 1 && Boolean(activeStoreConfig)
+  const splitWorkspace = handedNavigation && activeView !== 'work'
   const visibleSides = paneSides(paneCount)
+  const layoutActivePane = paneCount === 2 && activePane === 'center' ? 'left' : activePane
   useEffect(() => {
     // 縦向きなどで3画面から2画面に戻った時、見えない中央を操作中のままにしない
-    if (splitWorkspace && !visibleSides.includes(activePane)) {
-      setActivePane('left')
-      setActiveView(workspaceViews.left)
+    if (splitWorkspace && layoutActivePane !== activePane) {
+      setActivePane(layoutActivePane)
+      setActiveView(workspaceViews[layoutActivePane])
     }
-  }, [splitWorkspace, paneCount]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [splitWorkspace, layoutActivePane, activePane, workspaceViews])
   const changePaneCount = (count) => {
     setPaneCountSetting(count)
     if (count === 3) {
-      const side = Object.keys(THREE_PANE_VIEWS).find((key) => THREE_PANE_VIEWS[key] === workspaceViews[activePane]) || 'left'
+      const view = splitWorkspace ? paneViews[layoutActivePane] : activeView
+      const side = Object.keys(THREE_PANE_VIEWS).find((key) => THREE_PANE_VIEWS[key] === view) || 'left'
       setActivePane(side)
       setActiveView(THREE_PANE_VIEWS[side])
     }
   }
   const paneViews = paneCount === 3 ? THREE_PANE_VIEWS : workspaceViews
-  const navigationView = splitWorkspace ? paneViews[activePane] : activeView
+  const navigationView = splitWorkspace ? paneViews[layoutActivePane] : activeView
   const renderOperationView = (view, side) => {
     const headingId = side ? `${view}-${side}-heading` : `${view}-heading`
     if (view === 'record') return <ParkingRecordView headingId={headingId} parkingRecords={parkingRecords} now={now} openRecordEditor={openRecordEditor} issueCertificate={issueCertificate} setNoteRecord={setNoteRecord} deleteRecord={deleteRecord} activeStoreConfig={activeStoreConfig} startUnknownRecord={startUnknownRecord} records={records} startRecord={startRecord} />
@@ -1545,18 +1574,60 @@ function App() {
     return null
   }
 
-  return <div className={`app-shell${isNativeAndroid() ? ' native-bottom-tabs' : ''}${splitWorkspace ? ' fold-workspace' : ''}${handedNavigation ? ' handed-navigation' : ''}${splitWorkspace && paneCount === 3 ? ' three-panes' : ''}${IS_PREVIEW ? ' is-preview' : ''}`}>
-    {IS_PREVIEW && <aside className="preview-banner"><strong>テスト版</strong><span>本番の記録とは分かれています</span></aside>}
-    <header className="app-header"><div className="brand-block"><div className="brand-mark"><span className="brand-dot" /><span>精算機補助</span></div>{activeStoreConfig && <button type="button" className="header-store-button" onClick={() => setStoreSelectorOpen(true)} aria-label={`${activeStoreConfig.label}・店舗を変更`}>{activeStoreConfig.label}<Icon name="arrow" size={14} /></button>}</div><div className="header-date">{formatDateLabel()}</div><div className="header-actions"><button type="button" className="theme-toggle" aria-pressed={theme === 'dark'} aria-label={theme === 'dark' ? 'ライトモードに切り替え' : 'ダークモードに切り替え'} onClick={toggleTheme}><Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} /><span>{theme === 'dark' ? 'ライト' : 'ダーク'}</span></button><button type="button" className="help-button tutorial-help-button" aria-label="使い方ガイドを開く" onClick={() => setTutorialState('tour')}>?</button><button type="button" className="icon-button settings-button" aria-label="店舗名設定を開く" onClick={() => setSettingsOpen(true)}>⚙</button></div></header>
-    {activeStoreConfig && <nav className="tab-nav" aria-label="メインメニュー">{tabItems.map((tab) => <NavigationTab key={tab.id} tab={tab} activeView={navigationView} onSelect={selectView} />)}</nav>}
+  const environmentClass = IS_LIQUID_GLASS_DEMO ? ' liquid-glass-demo' : IS_PREVIEW ? ' is-preview' : ''
+
+  return <div className={`app-shell${nativeAndroid ? ' native-bottom-tabs' : ''}${splitWorkspace ? ' fold-workspace' : ''}${handedNavigation ? ' handed-navigation' : ''}${splitWorkspace && paneCount === 3 ? ' three-panes' : ''}${environmentClass}`}>
+    {IS_PREVIEW && !IS_LIQUID_GLASS_DEMO && <aside className="preview-banner"><strong>テスト版</strong><span>本番の記録とは分かれています</span></aside>}
+    <header className="app-header">
+      <div className="brand-block">
+        <div className="brand-mark">
+          <span className="brand-dot" aria-hidden="true">{IS_LIQUID_GLASS_DEMO && 'P'}</span>
+          <span>精算機補助</span>
+        </div>
+        {activeStoreConfig && !IS_LIQUID_GLASS_DEMO && <button type="button" className="header-store-button" onClick={() => setStoreSelectorOpen(true)} aria-label={`${activeStoreConfig.label}・店舗を変更`}>{activeStoreConfig.label}<Icon name="arrow" size={14} /></button>}
+      </div>
+      {!IS_LIQUID_GLASS_DEMO && <div className="header-date">{formatDateLabel()}</div>}
+      <div className="header-actions">
+        <button type="button" className="theme-toggle" aria-pressed={theme === 'dark'} aria-label={theme === 'dark' ? 'ライトモードに切り替え' : 'ダークモードに切り替え'} onClick={toggleTheme}>
+          <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} /><span>{theme === 'dark' ? 'ライト' : 'ダーク'}</span>
+        </button>
+        <button type="button" className="help-button tutorial-help-button" aria-label="使い方ガイドを開く" onClick={() => setTutorialState('tour')}>?</button>
+        <button type="button" className="icon-button settings-button" aria-label="店舗名設定を開く" onClick={() => setSettingsOpen(true)}>
+          {IS_LIQUID_GLASS_DEMO ? <Icon name="settings" size={24} /> : '⚙'}
+        </button>
+      </div>
+    </header>
+    {IS_LIQUID_GLASS_DEMO && <aside className="demo-notice"><strong>Liquid Glass デモ</strong><span>このブラウザにデモの記録を保存</span></aside>}
+    {activeStoreConfig && (IS_LIQUID_GLASS_DEMO
+      ? !handedNavigation && <GlassNavigation tabs={tabItems} value={navigationView} onSelect={selectView} />
+      : <nav className="tab-nav" aria-label="メインメニュー">{tabItems.map((tab) => <NavigationTab key={tab.id} tab={tab} activeView={navigationView} onSelect={selectView} />)}</nav>)}
     <main className={`main-content ${activeStoreConfig ? '' : 'start-main-content'}`}>
       {!activeStoreConfig ? <StoreStartView dateLabel={formatDateLabel()} options={operationStoreOptions} onSelect={selectOperationStore} /> : <>
-      <div className="day-banner"><span><Icon name="clock" size={18} />本日 {formatDateLabel()}{splitWorkspace && (threePaneCapable ? <PaneCountToggle count={paneCount} onChange={changePaneCount} /> : <span className="workspace-badge">2画面</span>)}</span><div className="day-banner-actions">{splitWorkspace && paneCount === 2 && <button type="button" className="workspace-swap" onClick={() => setWorkspaceViews((current) => ({ left: current.right, right: current.left }))}>左右を入れ替え</button>}<button type="button" onClick={() => { setRecords(loadRecords(todayKey)); setWorkReport(loadWorkReport(todayKey)); notify('保存データを読み込みました') }}><Icon name="refresh" size={17} />更新</button><button type="button" className={`secondary-nav-button ${activeView === 'work' ? 'active' : ''}`} onClick={() => selectView('work')}><Icon name="note" size={15} />勤務報告</button></div></div>
+      <div className="day-banner">
+        {IS_LIQUID_GLASS_DEMO
+          ? <button type="button" className="demo-store-select" onClick={() => setStoreSelectorOpen(true)} aria-label={`${activeStoreConfig.label}・店舗を変更`}>{activeStoreConfig.label}<Icon name="arrow" size={18} /></button>
+          : <span><Icon name="clock" size={18} />本日 {formatDateLabel()}{splitWorkspace && (threePaneCapable ? <PaneCountToggle count={paneCount} onChange={changePaneCount} /> : <span className="workspace-badge">2画面</span>)}</span>}
+        <div className="day-banner-actions">
+          {IS_LIQUID_GLASS_DEMO && maxPaneCount > 1 && activeView !== 'work' && <PaneCountToggle min={1} max={maxPaneCount} count={paneCount} onChange={changePaneCount} />}
+          {splitWorkspace && paneCount === 2 && <button type="button" className="workspace-swap" onClick={() => setWorkspaceViews((current) => ({ left: current.right, right: current.left }))}>左右を入れ替え</button>}
+          <button type="button" onClick={() => { setRecords(loadRecords(todayKey)); setWorkReport(loadWorkReport(todayKey)); notify('保存データを読み込みました') }}><Icon name="refresh" size={17} />更新</button>
+          <button type="button" className={`secondary-nav-button ${activeView === 'work' ? 'active' : ''}`} onClick={() => selectView('work')}><Icon name="note" size={15} />勤務報告</button>
+        </div>
+      </div>
 
-      {splitWorkspace ? <div className="workspace-grid" data-pane-count={paneCount} style={paneCount === 3 ? { gridTemplateColumns: visibleSides.map((side) => paneViews[side] === 'record' ? 'minmax(0, 1.6fr)' : 'minmax(0, 1fr)').join(' ') } : undefined} data-dock-side={handedNavigation ? navigationSide : undefined}>{visibleSides.map((side) => <WorkspacePane key={side} side={side} view={paneViews[side]} locked={paneCount === 3} active={activePane === side} onActivate={() => { setActivePane(side); setActiveView(paneViews[side]) }} onSelect={(view) => { setActivePane(side); setWorkspaceViews((current) => ({ ...current, [side]: view })); setActiveView(view) }}>{renderOperationView(paneViews[side], side)}</WorkspacePane>)}</div> : activeView === 'work' ? <WorkReportView report={workReport} storeConfigs={storeConfigs} restartRule={restartRule} lineText={workLineText} onStorePatch={updateWorkStore} onSchedulePatch={updateWorkSchedule} onNotify={notify} onGenerate={generateWorkLineText} onCopy={copyWorkLineText} /> : renderOperationView(activeView)}
+      {splitWorkspace ? <div className="workspace-grid" data-pane-count={paneCount} style={paneCount === 3 ? { gridTemplateColumns: visibleSides.map((side) => paneViews[side] === 'record' ? 'minmax(0, 1.6fr)' : 'minmax(0, 1fr)').join(' ') } : undefined} data-dock-side={navigationSide}>
+        {visibleSides.map((side) => <WorkspacePane key={side} side={side} view={paneViews[side]} locked={paneCount === 3} active={layoutActivePane === side} onActivate={() => { setActivePane(side); setActiveView(paneViews[side]) }} onSelect={(view) => { setActivePane(side); setWorkspaceViews((current) => ({ ...current, [side]: view })); setActiveView(view) }}>{renderOperationView(paneViews[side], side)}</WorkspacePane>)}
+      </div> : activeView === 'work' ? <WorkReportView report={workReport} storeConfigs={storeConfigs} restartRule={restartRule} lineText={workLineText} onStorePatch={updateWorkStore} onSchedulePatch={updateWorkSchedule} onNotify={notify} onGenerate={generateWorkLineText} onCopy={copyWorkLineText} /> : renderOperationView(activeView)}
       </>}
     </main>
-    {activeStoreConfig && <><footer className="app-footer">端末内に自動保存中 · {todayKey}</footer>{handedNavigation ? <HandedNavigation side={navigationSide} targetSide={splitWorkspace && paneCount === 2 ? activePane : null} targetText={splitWorkspace && paneCount === 3 ? '操作する画面を選択' : null} tabs={primaryTabItems} activeView={navigationView} onSelect={selectView} onMove={() => setNavigationSide((current) => current === 'right' ? 'left' : 'right')} /> : <nav className={`mobile-bottom-nav ${isScrolling ? 'is-scrolling' : ''}`} aria-label="主要メニュー" style={{ '--selected-index': Math.max(0, primaryTabItems.findIndex((tab) => tab.id === navigationView)) }}><span className={`mobile-tab-indicator${primaryTabItems.some((tab) => tab.id === navigationView) ? '' : ' is-hidden'}`} aria-hidden="true"><span /></span>{primaryTabItems.map((tab) => <NavigationTab key={tab.id} tab={tab} activeView={navigationView} onSelect={selectView} mobile />)}</nav>}</>}
+    {activeStoreConfig && <>
+      <footer className="app-footer">端末内に自動保存中 · {todayKey}</footer>
+      {handedNavigation
+        ? <HandedNavigation side={navigationSide} targetSide={splitWorkspace && paneCount === 2 ? layoutActivePane : null} targetText={splitWorkspace && paneCount === 3 ? '操作する画面を選択' : null} tabs={primaryTabItems} activeView={navigationView} onSelect={selectView} onMove={() => setNavigationSide((current) => current === 'right' ? 'left' : 'right')} />
+        : IS_LIQUID_GLASS_DEMO
+          ? <GlassNavigation mobile tabs={primaryTabItems} value={navigationView} onSelect={selectView} />
+          : <nav className={`mobile-bottom-nav ${isScrolling ? 'is-scrolling' : ''}`} aria-label="主要メニュー" style={{ '--selected-index': Math.max(0, primaryTabItems.findIndex((tab) => tab.id === navigationView)) }}><span className={`mobile-tab-indicator${primaryTabItems.some((tab) => tab.id === navigationView) ? '' : ' is-hidden'}`} aria-hidden="true"><span /></span>{primaryTabItems.map((tab) => <NavigationTab key={tab.id} tab={tab} activeView={navigationView} onSelect={selectView} mobile />)}</nav>}
+    </>}
     {noteRecord && <NoteSheet record={records.find((record) => record.id === noteRecord.id) || noteRecord} onSave={saveNotes} onClose={() => setNoteRecord(null)} />}
     {reportRecord && <ReportSheet record={records.find((record) => record.id === reportRecord.id) || reportRecord} onSave={saveReportSettings} onClose={() => setReportRecord(null)} />}
     {issueRecord && <SpotConfirmSheet record={records.find((record) => record.id === issueRecord.id) || issueRecord} parkingLayout={activeStoreConfig?.parkingLayout} onConfirm={confirmCertificateIssue} onClose={() => setIssueRecord(null)} />}
